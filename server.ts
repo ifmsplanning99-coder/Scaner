@@ -53,11 +53,20 @@ async function startServer() {
         });
       }
 
-      const cleanBase64 = imageBase64.replace(/^data:image\/[a-z]+;base64,/, '');
+      const rawInput = String(imageBase64).trim();
+      const dataUrlMatch = rawInput.match(/^data:([^;]+);base64,([\s\S]+)$/);
+      const detectedMimeType = dataUrlMatch ? dataUrlMatch[1] : (mimeType || 'image/jpeg');
+      const cleanBase64 = (dataUrlMatch ? dataUrlMatch[2] : rawInput).replace(/\s+/g, '');
+
+      if (!cleanBase64) {
+        return res.status(400).json({
+          error: 'Image data is empty or invalid.',
+        });
+      }
 
       const imagePart = {
         inlineData: {
-          mimeType: mimeType || 'image/jpeg',
+          mimeType: detectedMimeType,
           data: cleanBase64,
         },
       };
@@ -123,7 +132,10 @@ Strictly follow the requested table structure: MO, Ops Num, Start, Finish, Durat
         },
       });
 
-      const rawJson = (response.text || '{}').trim();
+      const rawJson = (response.text || '{}')
+        .trim()
+        .replace(/^```(?:json)?\s*/i, '')
+        .replace(/\s*```$/i, '');
       let extractedData;
       try {
         extractedData = JSON.parse(rawJson);

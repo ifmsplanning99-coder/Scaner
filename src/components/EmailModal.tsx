@@ -88,9 +88,16 @@ export const EmailModal: React.FC<EmailModalProps> = ({ isOpen, onClose, orders,
         }),
       });
 
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || 'Failed to dispatch email report.');
+      const rawText = await res.text();
+      let json: any = null;
+      try {
+        json = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        throw new Error(`Respons server tidak valid (HTTP ${res.status}).`);
+      }
+
+      if (!res.ok || !json) {
+        throw new Error(json?.error || 'Failed to dispatch email report.');
       }
 
       setSuccessResult({

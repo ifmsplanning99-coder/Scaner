@@ -128,8 +128,16 @@ export const SimpleScanFlow: React.FC<SimpleScanFlowProps> = ({
 
   const handleFileUpload = (e: React.ChangeEvent<HTMLInputElement>) => {
     const file = e.target.files?.[0];
+    e.target.value = '';
     if (!file) return;
+    if (file.type && !file.type.startsWith('image/')) {
+      setScanError('File yang dipilih bukan gambar. Silakan pilih file foto JPG atau PNG.');
+      return;
+    }
     const reader = new FileReader();
+    reader.onerror = () => {
+      setScanError('Gagal membaca file gambar dari perangkat.');
+    };
     reader.onload = (event) => {
       const dataUrl = event.target?.result as string;
       if (dataUrl) {
@@ -152,22 +160,45 @@ export const SimpleScanFlow: React.FC<SimpleScanFlowProps> = ({
     stopCamera();
 
     try {
-      const enhanced = await processDocumentImage(imgSrc, DEFAULT_ENHANCE_SETTINGS);
+      let payloadImage = imgSrc;
+      try {
+        const enhanced = await processDocumentImage(imgSrc, DEFAULT_ENHANCE_SETTINGS);
+        if (enhanced) {
+          payloadImage = enhanced;
+        }
+      } catch (imgErr) {
+        console.warn('Image enhancement fallback to raw image:', imgErr);
+      }
+
+      const mimeMatch = payloadImage.match(/^data:([^;]+);base64,/);
+      const detectedMime = mimeMatch ? mimeMatch[1] : 'image/jpeg';
 
       const res = await fetch('/api/scan-mo', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
-          imageBase64: enhanced || imgSrc,
-          mimeType: 'image/jpeg',
+          imageBase64: payloadImage,
+          mimeType: detectedMime,
         }),
       });
 
-      const json = await res.json();
-      if (!res.ok) {
-        throw new Error(json.error || 'Proses OCR Gemini Vision AI gagal.');
+      const rawText = await res.text();
+      let json: any = null;
+      try {
+        json = rawText ? JSON.parse(rawText) : null;
+      } catch {
+        throw new Error(
+          res.status === 413
+            ? 'Ukuran foto terlalu besar. Coba gunakan foto dengan resolusi lebih kecil.'
+            : `Respons server tidak valid (HTTP ${res.status}). Silakan coba lagi.`
+        );
       }
 
+      if (!res.ok || !json?.data) {
+        throw new Error(json?.error || `Proses OCR gagal (HTTP ${res.status}).`);
+      }
+
+      const enhanced = payloadImage;
       const extracted = json.data;
 
       const newOrder: MaintenanceOrder = {
@@ -496,11 +527,10 @@ export const SimpleScanFlow: React.FC<SimpleScanFlowProps> = ({
                       <ImageIcon className="w-6 h-6" />
                     </div>
                     <span className="text-sm font-bold text-slate-900">Pilih Foto Dokumen MO</span>
-                    <span className="text-xs text-slate-500">Ambil langsung dari kamera Android atau galeri HP</span>
+                    <span className="text-xs text-slate-500">Pilih foto dari galeri HP, folder laptop, atau kamera</span>
                     <input
                       type="file"
                       accept="image/*"
-                      capture="environment"
                       onChange={handleFileUpload}
                       className="hidden"
                     />

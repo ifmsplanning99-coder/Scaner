@@ -28,7 +28,8 @@ export default function App() {
 
   useEffect(() => {
     try {
-      localStorage.setItem('amman_mo_orders_v5', JSON.stringify(orders));
+      const lightweightOrders = orders.map(({ documentImageUrl: _d, enhancedImageUrl: _e, ...rest }) => rest);
+      localStorage.setItem('amman_mo_orders_v5', JSON.stringify(lightweightOrders));
     } catch (e) {
       console.warn('Failed to save orders:', e);
     }

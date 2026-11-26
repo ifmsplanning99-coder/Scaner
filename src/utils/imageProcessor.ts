@@ -24,9 +24,12 @@ export const DEFAULT_ENHANCE_SETTINGS: ImageEnhanceSettings = {
 export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
-    img.crossOrigin = 'anonymous';
+    if (!src.startsWith('data:')) {
+      img.crossOrigin = 'anonymous';
+    }
     img.onload = () => resolve(img);
-    img.onerror = (e) => reject(e);
+    img.onerror = () =>
+      reject(new Error('Format gambar tidak dapat dibaca browser. Gunakan foto JPG atau PNG.'));
     img.src = src;
   });
 }
@@ -52,12 +55,12 @@ export async function processDocumentImage(
   const newWidth = Math.round(img.width * cos + img.height * sin);
   const newHeight = Math.round(img.width * sin + img.height * cos);
 
-  // Limit max dimensions for performance and fast Gemini token processing
-  const maxDim = 2048;
-  const scale = Math.min(1, maxDim / Math.max(newWidth, newHeight));
+  // Limit max dimensions for fast upload and reliable proxy payload size
+  const maxDim = 1600;
+  const scale = Math.min(1, maxDim / Math.max(newWidth || 1, newHeight || 1));
 
-  canvas.width = Math.round(newWidth * scale);
-  canvas.height = Math.round(newHeight * scale);
+  canvas.width = Math.max(1, Math.round(newWidth * scale));
+  canvas.height = Math.max(1, Math.round(newHeight * scale));
 
   ctx.save();
   ctx.translate(canvas.width / 2, canvas.height / 2);
@@ -67,7 +70,7 @@ export async function processDocumentImage(
   ctx.restore();
 
   if (settings.filterMode === 'original') {
-    return canvas.toDataURL('image/jpeg', 0.92);
+    return canvas.toDataURL('image/jpeg', 0.85);
   }
 
   // Get pixel data for digital document enhancement
@@ -152,5 +155,5 @@ export async function processDocumentImage(
   }
 
   ctx.putImageData(imageData, 0, 0);
-  return canvas.toDataURL('image/jpeg', 0.92);
+  return canvas.toDataURL('image/jpeg', 0.85);
 }
